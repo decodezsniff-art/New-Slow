@@ -20,8 +20,8 @@ PUBLIC_KEY="$WORK_DIR/server.pub"
 SYSTEMD_UNIT="/etc/systemd/system/$SERVICE"
 COMMAND_LINK="/usr/local/bin/slow-menu"
 
-# Use colors on interactive terminals and remain readable in logs/pipes.
-C_RESET=''; C_BOLD=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''; C_CYAN=''; C_MAGENTA=''; C_DIM=''
+# Use bright colors on interactive terminals and remain readable in logs/pipes.
+C_RESET=''; C_BOLD=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''; C_CYAN=''; C_MAGENTA=''; C_WHITE=''
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1; then
     COLOR_COUNT="$(tput colors 2>/dev/null || printf '0')"
     if [[ "$COLOR_COUNT" =~ ^[0-9]+$ ]] && (( COLOR_COUNT >= 8 )); then
@@ -33,7 +33,16 @@ if [[ -t 1 ]] && command -v tput >/dev/null 2>&1; then
         C_BLUE="$(tput setaf 4)"
         C_MAGENTA="$(tput setaf 5)"
         C_CYAN="$(tput setaf 6)"
-        C_DIM="$(tput dim 2>/dev/null || true)"
+        C_WHITE="$(tput setaf 7)"
+        if (( COLOR_COUNT >= 16 )); then
+            C_RED="$(tput setaf 9)"
+            C_GREEN="$(tput setaf 10)"
+            C_YELLOW="$(tput setaf 11)"
+            C_BLUE="$(tput setaf 12)"
+            C_MAGENTA="$(tput setaf 13)"
+            C_CYAN="$(tput setaf 14)"
+            C_WHITE="$(tput setaf 15)"
+        fi
     fi
 fi
 
@@ -320,18 +329,18 @@ menu() {
         printf '\n%b%b╔════════════════════════════════════╗%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
         printf '%b%b║        SLOWDNS MANAGER             ║%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
         printf '%b%b╚════════════════════════════════════╝%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
-        printf '%b1) Estado del servicio%b\n' "$C_GREEN" "$C_RESET"
+        printf '%b%b1) Estado del servicio%b\n' "$C_BOLD" "$C_GREEN" "$C_RESET"
         printf '%b%b2) Iniciar servicio%b\n' "$C_BOLD" "$C_GREEN" "$C_RESET"
-        printf '%b3) Detener servicio%b\n' "$C_YELLOW" "$C_RESET"
+        printf '%b%b3) Detener servicio%b\n' "$C_BOLD" "$C_YELLOW" "$C_RESET"
         printf '%b%b4) Reiniciar servicio%b\n' "$C_BOLD" "$C_YELLOW" "$C_RESET"
-        printf '%b5) Mostrar puertos y firewall%b\n' "$C_BLUE" "$C_RESET"
+        printf '%b%b5) Mostrar puertos y firewall%b\n' "$C_BOLD" "$C_BLUE" "$C_RESET"
         printf '%b%b6) Reconfigurar IP/puerto/dominio/upstream%b\n' "$C_BOLD" "$C_BLUE" "$C_RESET"
-        printf '%b7) Gestionar regla UFW del puerto UDP SlowDNS%b\n' "$C_CYAN" "$C_RESET"
-        printf '%b8) Mostrar clave pública%b\n' "$C_MAGENTA" "$C_RESET"
+        printf '%b%b7) Gestionar regla UFW del puerto UDP SlowDNS%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
+        printf '%b%b8) Mostrar clave pública%b\n' "$C_BOLD" "$C_MAGENTA" "$C_RESET"
         printf '%b%b9) Ver últimos logs%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
         printf '%b%b10) Desinstalar y borrar TODO (incluye archivos y claves)%b\n' "$C_BOLD" "$C_RED" "$C_RESET"
-        printf '%b0) Salir%b\n' "$C_DIM" "$C_RESET"
-        read -r -p "${C_CYAN}Selecciona una opción: ${C_RESET}" choice || return 0
+        printf '%b%b0) Salir%b\n' "$C_BOLD" "$C_WHITE" "$C_RESET"
+        read -r -p "${C_BOLD}${C_CYAN}Selecciona una opción: ${C_RESET}" choice || return 0
         case "$choice" in
             1) show_status ;;
             2) service_action start ;;
