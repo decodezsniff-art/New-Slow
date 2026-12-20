@@ -1,6 +1,6 @@
 # New-Slow — menú de administración
 
-Menú de administración para una instalación existente de SlowDNS compatible con HTTP Custom. Controla la unidad `slowdns.service`, consulta los puertos en escucha, permite reconfigurar el listener UDP, gestionar la regla UFW de ese puerto, ver los logs y mostrar la clave pública.
+Menú de administración con colores para una instalación SlowDNS compatible con HTTP Custom. Controla `slowdns.service`, consulta los puertos en escucha, reconfigura el listener UDP, gestiona la regla UFW de ese puerto, muestra los logs y la clave pública. Los colores se desactivan automáticamente cuando la salida no es una terminal.
 
 El repositorio incluye el texto del instalador `install.sh` suministrado con el paquete ePro, sin modificar. No se proporcionó una licencia para ese instalador; el proyecto no afirma ser su autor ni concede derechos adicionales sobre él. El binario compatible **no se incluye**: el archivo recibido está comprimido/obfuscado y no se conoce una licencia de redistribución, por lo que no se publica aquí. Obtén el binario de una fuente confiable y verifica los archivos antes de ejecutarlos.
 
@@ -12,18 +12,26 @@ El repositorio incluye el texto del instalador `install.sh` suministrado con el 
 - Root para controlar el servicio y modificar UFW.
 - Opcional: UFW instalado y activo para gestionar la regla UDP local. El firewall del panel del proveedor se configura por separado.
 
-## Instalar el menú en el VPS
+## Instalar y abrir el menú
 
-Copia `manage.sh` a la carpeta de la instalación. Por ejemplo, si SlowDNS está en `/opt/slowdns-epro`:
+Copia `manage.sh` a la carpeta dedicada de la instalación. Por ejemplo, para `/opt/slowdns-epro`:
 
 ```bash
-cp manage.sh /opt/slowdns-epro/manage.sh
+curl -fL https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main/manage.sh \
+  -o /opt/slowdns-epro/manage.sh
+bash -n /opt/slowdns-epro/manage.sh
 chown root:root /opt/slowdns-epro/manage.sh
 chmod 0700 /opt/slowdns-epro/manage.sh
-sudo bash /opt/slowdns-epro/manage.sh
+bash /opt/slowdns-epro/manage.sh
 ```
 
-También puedes invocarlo como `sudo bash manage.sh` si el archivo está en la carpeta de instalación. El menú comprueba que su directorio y los archivos que ejecuta sean propiedad de root y no modificables por grupo u otros usuarios.
+En el menú, elige **10) Instalar el comando slow-menu** una sola vez. Luego, desde una consola root, abre el menú escribiendo:
+
+```bash
+slow-menu
+```
+
+Desde una cuenta normal, usa `sudo slow-menu`. El comando es un enlace en `/usr/local/bin`; el script resuelve el enlace y administra la instalación original. No reemplaza un `slow-menu` que ya exista.
 
 ## Opciones del menú
 
@@ -36,13 +44,10 @@ También puedes invocarlo como `sudo bash manage.sh` si el archivo está en la c
 7. Permitir o quitar en UFW la regla UDP del puerto SlowDNS configurado. Quitarla exige confirmación.
 8. Mostrar `server.pub` para copiarlo a HTTP Custom.
 9. Consultar las últimas 80 líneas del journal.
-10. Desinstalar la unidad systemd mediante el instalador. El instalador conserva configuración, binario y claves.
+10. Instalar el comando `slow-menu`.
+11. **Desinstalar y borrar todo:** quita el servicio, elimina la carpeta dedicada completa de instalación y borra la configuración, el binario y las claves. También intenta eliminar la regla UFW UDP del puerto configurado y el enlace `/usr/local/bin/slow-menu` si apunta a este menú. Requiere escribir `BORRAR TODO`.
 
-Para ver la ayuda:
-
-```bash
-sudo bash manage.sh --help
-```
+La opción 11 está limitada a directorios de instalación dedicados bajo `/opt/slowdns*`, `/root/slowdns*` o `/usr/local/lib/slowdns*`, y se niega a borrar una carpeta que contiene `.git`. Borra todo el contenido de la carpeta de instalación; no la uses si guardaste archivos ajenos ahí. Si otro servicio comparte la misma regla UFW del puerto UDP, también podría verse afectado. Los registros del journal son compartidos con el sistema y no se borran; otros archivos fuera de la carpeta de instalación tampoco se modifican.
 
 ## Puertos y firewall
 

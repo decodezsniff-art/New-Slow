@@ -1,19 +1,49 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-WORK_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-MANAGER_FILE="$WORK_DIR/$(basename -- "${BASH_SOURCE[0]}")"
+# Resolve links so /usr/local/bin/slow-menu can find the installation directory.
+SOURCE_FILE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE_FILE" ]]; do
+    SOURCE_DIR="$(CDPATH='' cd -P -- "$(dirname -- "$SOURCE_FILE")" && pwd)" || exit 1
+    LINK_TARGET="$(readlink -- "$SOURCE_FILE")" || exit 1
+    case "$LINK_TARGET" in
+        /*) SOURCE_FILE="$LINK_TARGET" ;;
+        *) SOURCE_FILE="$SOURCE_DIR/$LINK_TARGET" ;;
+    esac
+done
+WORK_DIR="$(CDPATH='' cd -P -- "$(dirname -- "$SOURCE_FILE")" && pwd)" || exit 1
+MANAGER_FILE="$WORK_DIR/$(basename -- "$SOURCE_FILE")"
 SERVICE="slowdns.service"
 INSTALLER="$WORK_DIR/install.sh"
 ENV_FILE="$WORK_DIR/slowdns.env"
 PUBLIC_KEY="$WORK_DIR/server.pub"
 SYSTEMD_UNIT="/etc/systemd/system/$SERVICE"
+COMMAND_LINK="/usr/local/bin/slow-menu"
 
-fail() { printf 'Error: %s\n' "$*" >&2; return 1; }
+# Use colors on interactive terminals and remain readable in logs/pipes.
+C_RESET=''; C_BOLD=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''; C_CYAN=''; C_DIM=''
+if [[ -t 1 ]] && command -v tput >/dev/null 2>&1; then
+    COLOR_COUNT="$(tput colors 2>/dev/null || printf '0')"
+    if [[ "$COLOR_COUNT" =~ ^[0-9]+$ ]] && (( COLOR_COUNT >= 8 )); then
+        C_RESET="$(tput sgr0)"
+        C_BOLD="$(tput bold)"
+        C_RED="$(tput setaf 1)"
+        C_GREEN="$(tput setaf 2)"
+        C_YELLOW="$(tput setaf 3)"
+        C_BLUE="$(tput setaf 4)"
+        C_CYAN="$(tput setaf 6)"
+        C_DIM="$(tput dim 2>/dev/null || true)"
+    fi
+fi
+
+fail() { printf '%sError: %s%s\n' "$C_RED" "$*" "$C_RESET" >&2; return 1; }
+info() { printf '%s%s%s\n' "$C_CYAN" "$*" "$C_RESET"; }
+success() { printf '%s%s%s\n' "$C_GREEN" "$*" "$C_RESET"; }
+warning() { printf '%sAviso: %s%s\n' "$C_YELLOW" "$*" "$C_RESET"; }
 
 require_root() {
     if [[ "$(id -u)" -ne 0 ]]; then
-        fail "Ejecuta como root: sudo bash $MANAGER_FILE"
+        fail "Ejecuta como root: sudo slow-menu (o sudo bash $MANAGER_FILE)"
         return 1
     fi
 }
@@ -55,29 +85,30 @@ read_setting() {
 
 validate_installation() {
     [[ -f "$ENV_FILE" ]] || { fail "No encuentro la configuración $ENV_FILE"; return 1; }
-    [[ -f "$INSTALLER" ]] || { fail "No encuentro install.sh junto a manage.sh"; return 1; }
+    [[ -f "$INSTALLER" ]] || { fail "No encuentro install.sh junto a slow-menu"; return 1; }
     secure_root_path "$ENV_FILE" && secure_root_path "$INSTALLER"
 }
 
 confirm() {
     local answer
-    read -r -p "$1 [escribe SI para confirmar]: " answer || return 1
+    read -r -p "${C_YELLOW}$1 [escribe SI para confirmar]: ${C_RESET}" answer || return 1
     [[ "$answer" == SI ]]
 }
 
 service_action() {
     local action="$1"
     systemctl "$action" "$SERVICE" || {
-        printf 'No se pudo completar %s. Revisa: journalctl -u %s -n 80 --no-pager\n' "$action" "$SERVICE" >&2
+        fail "No se pudo completar $action. Revisa: journalctl -u $SERVICE -n 80 --no-pager"
         return 1
     }
-    printf 'Acción completada: %s %s\n' "$action" "$SERVICE"
+    success "Acción completada: $action $SERVICE"
     if [[ "$action" == start || "$action" == restart ]]; then
-        systemctl is-active --quiet "$SERVICE" && printf 'Estado: activo\n' || printf 'Aviso: el servicio no aparece activo.\n'
+        systemctl is-active --quiet "$SERVICE" && success 'Estado: activo' || warning 'el servicio no aparece activo.'
     fi
 }
 
 show_status() {
+    info 'Estado de slowdns.service:'
     systemctl --no-pager --full status "$SERVICE" || true
 }
 
@@ -86,23 +117,23 @@ show_ports() {
     listener="$(read_setting SLOWDNS_UDP_ADDR 2>/dev/null || true)"
     domain="$(read_setting SLOWDNS_DOMAIN 2>/dev/null || true)"
     upstream="$(read_setting SLOWDNS_UPSTREAM_ADDR 2>/dev/null || true)"
-    printf '\nConfiguración SlowDNS\n'
+    printf '\n%bConfiguración SlowDNS%b\n' "$C_BOLD$C_CYAN" "$C_RESET"
     printf '  Listener UDP: %s\n' "${listener:-no disponible}"
     printf '  Dominio:      %s\n' "${domain:-no disponible}"
     printf '  Upstream:     %s\n' "${upstream:-no disponible}"
-    printf '\nPuertos en escucha en el VPS (TCP/UDP):\n'
+    printf '\n%bPuertos en escucha en el VPS (TCP/UDP):%b\n' "$C_BOLD$C_BLUE" "$C_RESET"
     if command -v ss >/dev/null 2>&1; then
         ss -lntup || true
     else
-        printf '  El comando ss no está instalado.\n'
+        warning 'el comando ss no está instalado.'
     fi
-    printf '\nFirewall UFW:\n'
+    printf '\n%bFirewall UFW:%b\n' "$C_BOLD$C_BLUE" "$C_RESET"
     if command -v ufw >/dev/null 2>&1; then
         ufw status || true
     else
         printf '  UFW no está instalado. Revisa también el firewall del proveedor del VPS.\n'
     fi
-    printf '\nEl servicio admite un solo listener UDP por instalación. El instalador no abre puertos en el firewall del proveedor.\n'
+    warning 'SlowDNS admite un solo listener UDP por instalación. El firewall del proveedor no se modifica desde aquí.'
 }
 
 show_public_key() {
@@ -110,9 +141,9 @@ show_public_key() {
         fail "No se encontró la clave pública en $PUBLIC_KEY"
         return 1
     }
-    printf 'Clave pública (puedes copiarla a HTTP Custom):\n'
+    info 'Clave pública (puedes copiarla a HTTP Custom):'
     cat -- "$PUBLIC_KEY"
-    printf '\nLa clave privada server.key no se muestra ni se debe compartir.\n'
+    warning 'server.key es privada: no se muestra ni se debe compartir.'
 }
 
 manage_ufw() {
@@ -121,98 +152,168 @@ manage_ufw() {
     listener="$(read_setting SLOWDNS_UDP_ADDR 2>/dev/null || true)"
     port="${listener##*:}"
     [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || {
-        fail "No pude identificar el puerto UDP configurado"
+        fail 'No pude identificar el puerto UDP configurado'
         return 1
     }
     if ! command -v ufw >/dev/null 2>&1; then
-        printf 'UFW no está instalado. No haré cambios al firewall.\n'
+        warning 'UFW no está instalado; no haré cambios al firewall.'
         printf 'Revisa también el firewall del proveedor del VPS.\n'
         return 0
     fi
     if ! ufw status | grep -q '^Status: active'; then
-        printf 'UFW no está activo; no cambiaré el firewall. Revisa el firewall del proveedor del VPS.\n'
+        warning 'UFW no está activo; no haré cambios al firewall.'
+        printf 'Revisa también el firewall del proveedor del VPS.\n'
         return 0
     fi
-    printf '\nPuerto configurado: UDP %s\n' "$port"
-    printf '1) Permitir este puerto UDP en UFW\n'
-    printf '2) Eliminar la regla UFW de este puerto UDP\n'
-    printf '0) Volver\n'
-    read -r -p 'Opción: ' choice || return 1
+    printf '\n%bPuerto configurado: UDP %s%b\n' "$C_BOLD" "$port" "$C_RESET"
+    printf '%b1)%b Permitir este puerto UDP en UFW\n' "$C_GREEN" "$C_RESET"
+    printf '%b2)%b Eliminar la regla UFW de este puerto UDP\n' "$C_YELLOW" "$C_RESET"
+    printf '%b0)%b Volver\n' "$C_DIM" "$C_RESET"
+    read -r -p "${C_CYAN}Opción: ${C_RESET}" choice || return 1
     case "$choice" in
-        1) ufw allow "$port/udp" ;;
+        1) ufw allow "$port/udp" && success "UFW permite UDP/$port" ;;
         2)
-            if confirm "¿Eliminar la regla allow ${port}/udp de UFW?"; then
-                ufw --force delete allow "$port/udp"
+            if confirm "¿Eliminar la regla UFW allow ${port}/udp? Puede afectar otros servicios que compartan esa regla."; then
+                ufw --force delete allow "$port/udp" && success "Regla UDP/$port eliminada" || warning 'no se pudo eliminar la regla; revisa ufw status.'
             else
-                printf 'Cancelado.\n'
+                info 'Cancelado.'
             fi
             ;;
         0) return 0 ;;
-        *) printf 'Opción no válida.\n'; return 1 ;;
+        *) warning 'opción no válida.'; return 1 ;;
     esac
 }
 
 reconfigure() {
     validate_installation || return 1
     [[ -f "$WORK_DIR/slowdns" || -f "$WORK_DIR/slowdns-amd64" || -f "$WORK_DIR/slowdns-arm64" || -f "$WORK_DIR/slowdns-arm" || -f "$WORK_DIR/slowdns-386" ]] || {
-        fail "No encuentro el binario SlowDNS junto a install.sh"
+        fail 'No encuentro el binario SlowDNS junto a install.sh'
         return 1
     }
-    printf 'Se detendrá SlowDNS temporalmente y el instalador volverá a pedir IP, puerto UDP, dominio y upstream.\n'
+    info 'Se detendrá SlowDNS temporalmente y el instalador volverá a pedir IP, puerto UDP, dominio y upstream.'
     printf 'Se conservarán server.key y server.pub. La apertura del firewall se gestiona por separado.\n'
-    confirm '¿Continuar con la reconfiguración?' || { printf 'Cancelado.\n'; return 0; }
+    confirm '¿Continuar con la reconfiguración?' || { info 'Cancelado.'; return 0; }
 
     local backup_dir
     backup_dir="$(mktemp -d "$WORK_DIR/.slowdns-manager.XXXXXX")" || return 1
     chmod 0700 "$backup_dir" || { rmdir "$backup_dir"; return 1; }
     if ! cp -p -- "$ENV_FILE" "$backup_dir/slowdns.env.old"; then
         rm -rf -- "$backup_dir"
-        fail "No pude respaldar la configuración; no se hizo ningún cambio"
+        fail 'No pude respaldar la configuración; no se hizo ningún cambio'
         return 1
     fi
 
     if [[ -f "$SYSTEMD_UNIT" ]]; then
         if ! bash "$INSTALLER" uninstall; then
             rm -rf -- "$backup_dir"
-            fail "No pude retirar limpiamente la unidad; se dejó la configuración intacta"
+            fail 'No pude retirar limpiamente la unidad; se dejó la configuración intacta'
             return 1
         fi
     fi
 
     if ! mv -- "$ENV_FILE" "$backup_dir/slowdns.env.prompt-backup"; then
         rm -rf -- "$backup_dir"
-        fail "No pude preparar la configuración; revisa el estado del servicio"
+        fail 'No pude preparar la configuración; revisa el estado del servicio'
         return 1
     fi
 
     printf '\nIngresa los nuevos valores en el instalador.\n'
     if bash "$INSTALLER" install && systemctl is-active --quiet "$SERVICE"; then
         rm -rf -- "$backup_dir"
-        printf 'Reconfiguración completada. Las claves se conservaron.\n'
+        success 'Reconfiguración completada. Las claves se conservaron.'
         return 0
     fi
 
-    printf '\nLa nueva configuración no quedó activa; intentaré restaurar la anterior.\n' >&2
+    warning 'la nueva configuración no quedó activa; intentaré restaurar la anterior.'
     if [[ -f "$SYSTEMD_UNIT" ]]; then
         bash "$INSTALLER" uninstall >/dev/null 2>&1 || systemctl stop "$SERVICE" >/dev/null 2>&1 || true
     fi
     rm -f -- "$ENV_FILE"
     if mv -- "$backup_dir/slowdns.env.old" "$ENV_FILE" && bash "$INSTALLER" install; then
         rm -rf -- "$backup_dir"
-        printf 'Se restauró la configuración anterior y el servicio está activo.\n' >&2
+        success 'Se restauró la configuración anterior y el servicio está activo.'
         return 1
     fi
-    printf 'No se pudo completar la restauración automática. La copia de configuración sigue en: %s\n' "$backup_dir/slowdns.env.old" >&2
-    printf 'No borres las claves. Revisa el instalador y journalctl -u %s.\n' "$SERVICE" >&2
+    fail "No se pudo completar la restauración. La copia sigue en $backup_dir/slowdns.env.old"
+    printf 'No borres las claves. Revisa journalctl -u %s.\n' "$SERVICE" >&2
     return 1
 }
 
-uninstall_service() {
-    [[ -f "$INSTALLER" ]] || { fail "No encuentro install.sh junto a manage.sh"; return 1; }
-    secure_root_path "$INSTALLER" || return 1
-    printf 'El instalador quitará la unidad systemd; mantendrá configuración, binario y claves.\n'
-    confirm '¿Desinstalar el servicio?' || { printf 'Cancelado.\n'; return 0; }
-    bash "$INSTALLER" uninstall
+install_shortcut() {
+    secure_root_path /usr/local/bin || return 1
+    if [[ -L "$COMMAND_LINK" ]]; then
+        if [[ "$(readlink -f -- "$COMMAND_LINK" 2>/dev/null || true)" == "$MANAGER_FILE" ]]; then
+            success 'El comando slow-menu ya está instalado. Escribe: slow-menu'
+            return 0
+        fi
+        fail "$COMMAND_LINK ya existe y apunta a otro destino; no lo modificaré"
+        return 1
+    elif [[ -e "$COMMAND_LINK" ]]; then
+        fail "$COMMAND_LINK ya existe y no es un enlace administrado por este menú"
+        return 1
+    fi
+    ln -s -- "$MANAGER_FILE" "$COMMAND_LINK" || return 1
+    success 'Comando instalado. Desde una consola root ya puedes escribir: slow-menu'
+    printf 'Desde un usuario normal, usa: sudo slow-menu\n'
+}
+
+purge_everything() {
+    local listener port answer resolved_command fragment
+    validate_installation || return 1
+    case "$WORK_DIR" in
+        /opt/slowdns|/opt/slowdns-*|/root/slowdns|/root/slowdns-*|/usr/local/lib/slowdns|/usr/local/lib/slowdns-*) ;;
+        *)
+            fail "Por seguridad, el borrado total solo se permite en directorios de instalación dedicados /opt/slowdns*, /root/slowdns* o /usr/local/lib/slowdns*; esta carpeta es $WORK_DIR"
+            return 1
+            ;;
+    esac
+    [[ ! -e "$WORK_DIR/.git" ]] || {
+        fail 'La carpeta contiene .git; no borraré un repositorio.'
+        return 1
+    }
+    fragment="$(systemctl show "$SERVICE" --property=FragmentPath --value 2>/dev/null || true)"
+    if [[ -n "$fragment" && "$fragment" != "$SYSTEMD_UNIT" ]]; then
+        fail "slowdns.service pertenece a otra instalación ($fragment); no la tocaré."
+        return 1
+    fi
+    if [[ -z "$fragment" ]] && systemctl is-active --quiet "$SERVICE"; then
+        fail 'slowdns.service está activo pero no pertenece a la unidad esperada; no borraré la carpeta.'
+        return 1
+    fi
+    listener="$(read_setting SLOWDNS_UDP_ADDR 2>/dev/null || true)"
+    port="${listener##*:}"
+    printf '\n%bBORRADO TOTAL%b\n' "$C_BOLD$C_RED" "$C_RESET"
+    printf 'Se detendrá y quitará slowdns.service, se borrará la carpeta completa %s,\n' "$WORK_DIR"
+    printf 'incluidas configuración, binarios, instalador, menú, server.key y server.pub.\n'
+    if [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )); then
+        printf 'Si UFW está activo, también se quitará la regla allow UDP/%s.\n' "$port"
+        warning 'Si otra aplicación comparte esa regla UFW, también podría verse afectada.'
+    fi
+    warning 'Los registros guardados en el journal del sistema no se borran porque son compartidos con otros servicios.'
+    read -r -p "Escribe exactamente BORRAR TODO para continuar: " answer || return 1
+    [[ "$answer" == 'BORRAR TODO' ]] || { info 'Cancelado; no se borró nada.'; return 0; }
+
+    if [[ -f "$SYSTEMD_UNIT" ]]; then
+        bash "$INSTALLER" uninstall || {
+            fail 'El instalador no pudo retirar el servicio; no borraré los archivos.'
+            return 1
+        }
+    fi
+    if [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) && command -v ufw >/dev/null 2>&1 && ufw status | grep -q '^Status: active'; then
+        ufw --force delete allow "$port/udp" >/dev/null 2>&1 || warning "No pude quitar la regla UFW UDP/$port; compruébala manualmente."
+    fi
+    if [[ -L "$COMMAND_LINK" ]]; then
+        resolved_command="$(readlink -f -- "$COMMAND_LINK" 2>/dev/null || true)"
+        if [[ "$resolved_command" == "$MANAGER_FILE" ]]; then
+            rm -f -- "$COMMAND_LINK"
+        fi
+    fi
+    rm -rf -- "$WORK_DIR" || {
+        fail "No pude borrar completamente $WORK_DIR"
+        return 1
+    }
+    success 'Borrado completo: servicio, archivos de instalación, claves y comando slow-menu eliminados.'
+    printf 'El journal del sistema y otros archivos ajenos a la carpeta no se modificaron.\n'
 }
 
 print_help() {
@@ -221,30 +322,33 @@ SlowDNS Manager
 
 Uso:
   sudo bash $MANAGER_FILE       Abrir el menú
+  sudo slow-menu                Abrirlo después de instalar el comando
   bash $MANAGER_FILE --help     Mostrar esta ayuda
 
-El menú controla slowdns.service, muestra puertos y configuración no secreta,
-permite reconfigurar el único listener UDP, gestiona la regla UFW de ese puerto,
-muestra server.pub y consulta los logs. No muestra ni publica server.key.
+El menú administra slowdns.service y un listener UDP. La opción de borrado total
+elimina la carpeta dedicada de instalación y las claves tras confirmación explícita.
 EOF
 }
 
 menu() {
     local choice
     while true; do
-        printf '\n=== SlowDNS Manager ===\n'
-        printf '1) Estado del servicio\n'
-        printf '2) Iniciar servicio\n'
-        printf '3) Detener servicio\n'
-        printf '4) Reiniciar servicio\n'
-        printf '5) Mostrar puertos y firewall\n'
-        printf '6) Reconfigurar IP/puerto/dominio/upstream\n'
-        printf '7) Gestionar regla UFW del puerto UDP SlowDNS\n'
-        printf '8) Mostrar clave pública\n'
-        printf '9) Ver últimos logs\n'
-        printf '10) Desinstalar servicio (conserva archivos y claves)\n'
-        printf '0) Salir\n'
-        read -r -p 'Selecciona una opción: ' choice || return 0
+        printf '\n%b%b╔════════════════════════════════════╗%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
+        printf '%b%b║        SLOWDNS MANAGER             ║%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
+        printf '%b%b╚════════════════════════════════════╝%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
+        printf '%b1)%b Estado del servicio\n' "$C_GREEN" "$C_RESET"
+        printf '%b2)%b Iniciar servicio\n' "$C_GREEN" "$C_RESET"
+        printf '%b3)%b Detener servicio\n' "$C_YELLOW" "$C_RESET"
+        printf '%b4)%b Reiniciar servicio\n' "$C_GREEN" "$C_RESET"
+        printf '%b5)%b Mostrar puertos y firewall\n' "$C_BLUE" "$C_RESET"
+        printf '%b6)%b Reconfigurar IP/puerto/dominio/upstream\n' "$C_BLUE" "$C_RESET"
+        printf '%b7)%b Gestionar regla UFW del puerto UDP SlowDNS\n' "$C_BLUE" "$C_RESET"
+        printf '%b8)%b Mostrar clave pública\n' "$C_CYAN" "$C_RESET"
+        printf '%b9)%b Ver últimos logs\n' "$C_BLUE" "$C_RESET"
+        printf '%b10)%b Instalar el comando slow-menu\n' "$C_GREEN" "$C_RESET"
+        printf '%b11)%b Desinstalar y borrar TODO (incluye archivos y claves)\n' "$C_RED" "$C_RESET"
+        printf '%b0)%b Salir\n' "$C_DIM" "$C_RESET"
+        read -r -p "${C_CYAN}Selecciona una opción: ${C_RESET}" choice || return 0
         case "$choice" in
             1) show_status ;;
             2) service_action start ;;
@@ -255,9 +359,10 @@ menu() {
             7) manage_ufw ;;
             8) show_public_key ;;
             9) journalctl -u "$SERVICE" -n 80 --no-pager || true ;;
-            10) uninstall_service ;;
+            10) install_shortcut ;;
+            11) purge_everything; return $? ;;
             0) return 0 ;;
-            *) printf 'Opción no válida.\n' ;;
+            *) warning 'opción no válida.' ;;
         esac
     done
 }
