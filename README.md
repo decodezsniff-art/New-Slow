@@ -25,13 +25,14 @@ chmod 0700 /opt/slowdns-epro/manage.sh
 bash /opt/slowdns-epro/manage.sh
 ```
 
-En el menú, elige **10) Instalar el comando slow-menu** una sola vez. Luego, desde una consola root, abre el menú escribiendo:
+Para poder abrirlo escribiendo solo `slow-menu`, crea este enlace una vez desde root:
 
 ```bash
+ln -s /opt/slowdns-epro/manage.sh /usr/local/bin/slow-menu
 slow-menu
 ```
 
-Desde una cuenta normal, usa `sudo slow-menu`. El comando es un enlace en `/usr/local/bin`; el script resuelve el enlace y administra la instalación original. No reemplaza un `slow-menu` que ya exista.
+Desde una cuenta normal, usa `sudo slow-menu`. El enlace está en `/usr/local/bin`; el script resuelve el enlace y administra la instalación original. Si ya existe `/usr/local/bin/slow-menu`, no lo sobrescribas.
 
 ## Opciones del menú
 
@@ -44,10 +45,9 @@ Desde una cuenta normal, usa `sudo slow-menu`. El comando es un enlace en `/usr/
 7. Permitir o quitar en UFW la regla UDP del puerto SlowDNS configurado. Quitarla exige confirmación.
 8. Mostrar `server.pub` para copiarlo a HTTP Custom.
 9. Consultar las últimas 80 líneas del journal.
-10. Instalar el comando `slow-menu`.
-11. **Desinstalar y borrar todo:** quita el servicio, elimina la carpeta dedicada completa de instalación y borra la configuración, el binario y las claves. También intenta eliminar la regla UFW UDP del puerto configurado y el enlace `/usr/local/bin/slow-menu` si apunta a este menú. Requiere escribir `BORRAR TODO`.
+10. **Desinstalar y borrar todo:** quita el servicio, elimina la carpeta dedicada completa de instalación y borra la configuración, el binario y las claves. También intenta eliminar la regla UFW UDP del puerto configurado y el enlace `/usr/local/bin/slow-menu` si apunta a este menú. Requiere escribir `BORRAR TODO`.
 
-La opción 11 está limitada a directorios de instalación dedicados bajo `/opt/slowdns*`, `/root/slowdns*` o `/usr/local/lib/slowdns*`, y se niega a borrar una carpeta que contiene `.git`. Borra todo el contenido de la carpeta de instalación; no la uses si guardaste archivos ajenos ahí. Si otro servicio comparte la misma regla UFW del puerto UDP, también podría verse afectado. Los registros del journal son compartidos con el sistema y no se borran; otros archivos fuera de la carpeta de instalación tampoco se modifican.
+La opción 10 está limitada a directorios de instalación dedicados bajo `/opt/slowdns*`, `/root/slowdns*` o `/usr/local/lib/slowdns*`, y se niega a borrar una carpeta que contiene `.git`. Borra todo el contenido de la carpeta de instalación; no la uses si guardaste archivos ajenos ahí. Si otro servicio comparte la misma regla UFW del puerto UDP, también podría verse afectado. Los registros del journal son compartidos con el sistema y no se borran; otros archivos fuera de la carpeta de instalación tampoco se modifican.
 
 ## Puertos y firewall
 

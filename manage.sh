@@ -239,24 +239,6 @@ reconfigure() {
     return 1
 }
 
-install_shortcut() {
-    secure_root_path /usr/local/bin || return 1
-    if [[ -L "$COMMAND_LINK" ]]; then
-        if [[ "$(readlink -f -- "$COMMAND_LINK" 2>/dev/null || true)" == "$MANAGER_FILE" ]]; then
-            success 'El comando slow-menu ya está instalado. Escribe: slow-menu'
-            return 0
-        fi
-        fail "$COMMAND_LINK ya existe y apunta a otro destino; no lo modificaré"
-        return 1
-    elif [[ -e "$COMMAND_LINK" ]]; then
-        fail "$COMMAND_LINK ya existe y no es un enlace administrado por este menú"
-        return 1
-    fi
-    ln -s -- "$MANAGER_FILE" "$COMMAND_LINK" || return 1
-    success 'Comando instalado. Desde una consola root ya puedes escribir: slow-menu'
-    printf 'Desde un usuario normal, usa: sudo slow-menu\n'
-}
-
 purge_everything() {
     local listener port answer resolved_command fragment
     validate_installation || return 1
@@ -345,8 +327,7 @@ menu() {
         printf '%b7)%b Gestionar regla UFW del puerto UDP SlowDNS\n' "$C_BLUE" "$C_RESET"
         printf '%b8)%b Mostrar clave pública\n' "$C_CYAN" "$C_RESET"
         printf '%b9)%b Ver últimos logs\n' "$C_BLUE" "$C_RESET"
-        printf '%b10)%b Instalar el comando slow-menu\n' "$C_GREEN" "$C_RESET"
-        printf '%b11)%b Desinstalar y borrar TODO (incluye archivos y claves)\n' "$C_RED" "$C_RESET"
+        printf '%b10)%b Desinstalar y borrar TODO (incluye archivos y claves)\n' "$C_RED" "$C_RESET"
         printf '%b0)%b Salir\n' "$C_DIM" "$C_RESET"
         read -r -p "${C_CYAN}Selecciona una opción: ${C_RESET}" choice || return 0
         case "$choice" in
@@ -359,8 +340,7 @@ menu() {
             7) manage_ufw ;;
             8) show_public_key ;;
             9) journalctl -u "$SERVICE" -n 80 --no-pager || true ;;
-            10) install_shortcut ;;
-            11) purge_everything; return $? ;;
+            10) purge_everything; return $? ;;
             0) return 0 ;;
             *) warning 'opción no válida.' ;;
         esac
