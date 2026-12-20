@@ -332,7 +332,7 @@ menu() {
     local choice
     while true; do
         printf '\n%b%b╔════════════════════════════════════╗%b\n' "$C_BOLD" "$C_WHITE" "$C_RESET"
-        printf '%b%b║        SLOWDNS MANAGER             ║%b\n' "$C_BOLD" "$C_WHITE" "$C_RESET"
+        printf '%b%b║        SLOWDNS MANAGER             ║%b\n' "$C_BOLD" "$C_CYAN" "$C_RESET"
         printf '%b%b╚════════════════════════════════════╝%b\n' "$C_BOLD" "$C_WHITE" "$C_RESET"
         printf '%b%b1)%b %b%bEstado del servicio%b\n' "$C_BOLD" "$C_AQUA" "$C_RESET" "$C_BOLD" "$C_WHITE" "$C_RESET"
         printf '%b%b2)%b %b%bIniciar servicio%b\n' "$C_BOLD" "$C_AQUA" "$C_RESET" "$C_BOLD" "$C_WHITE" "$C_RESET"
