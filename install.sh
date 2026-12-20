@@ -76,10 +76,19 @@ check_owned_files() {
 	done
 }
 
+systemd_property() {
+	local property="$1" output
+	output="$(systemctl show "$SERVICE" --property="$property")" || return 1
+	case "$output" in
+		"$property="*) printf '%s' "${output#*=}" ;;
+		*) return 1 ;;
+	esac
+}
+
 check_unit() {
 	local fragment dropins file="$SYSTEMD_DIR/$SERVICE"
-	fragment="$(systemctl show "$SERVICE" --property=FragmentPath --value)"
-	dropins="$(systemctl show "$SERVICE" --property=DropInPaths --value)"
+	fragment="$(systemd_property FragmentPath)"
+	dropins="$(systemd_property DropInPaths)"
 	[ -z "$dropins" ] || fail "The service has drop-ins; review them before reinstalling"
 	[ -z "$fragment" ] || [ "$fragment" = "$file" ] || fail "The existing service was not created by this installer"
 	[ ! -L "$file" ] || fail "The existing service is a symbolic link; review it before continuing"
@@ -268,7 +277,7 @@ check_port() {
 	local sockets pid line owners
 	sockets="$(listeners)" || fail "Could not check UDP listeners"
 	[ -n "$sockets" ] || return 0
-	pid="$(systemctl show "$SERVICE" --property=MainPID --value)"
+	pid="$(systemd_property MainPID)"
 	[[ "$pid" =~ ^[1-9][0-9]*$ ]] || fail "UDP $UDP_ADDR is already in use by another process"
 	while IFS= read -r line; do
 		owners="$(printf '%s\n' "$line" | grep -oE 'pid=[0-9]+' | sort -u)" || owners=""
@@ -382,7 +391,7 @@ verify_listener() {
 	read -r -a bindings <<< "$LISTENER_BINDINGS"
 	for attempt in 1 2 3 4 5; do
 		systemctl is-active --quiet "$SERVICE" || fail "The service is not active; check journalctl -u $SERVICE"
-		pid="$(systemctl show "$SERVICE" --property=MainPID --value)"
+		pid="$(systemd_property MainPID)"
 		sockets="$(listeners)" || fail "Could not check the listener"
 		if [[ "$pid" =~ ^[1-9][0-9]*$ ]]; then
 			sockets="$(printf '%s\n' "$sockets" | grep -E "pid=$pid([,)])" || true)"
@@ -395,6 +404,30 @@ verify_listener() {
 		sleep 1
 	done
 	fail "The service has no UDP listener verified for every selected IP family at $UDP_ADDR"
+}
+
+install_menu_command() {
+	local menu="$WORK_DIR/manage.sh" link=/usr/local/bin/slow-menu target
+	[ -f "$menu" ] || return 0
+	check_owned_files "$menu"
+	chmod 0700 "$menu"
+	if [ -L "$link" ]; then
+		target="$(readlink -f -- "$link" 2>/dev/null || true)"
+		if [ "$target" = "$menu" ]; then
+			printf 'The slow-menu command is already installed: %s\n' "$link"
+		else
+			printf 'Warning: %s points elsewhere; it was not changed.\n' "$link" >&2
+		fi
+	elif [ -e "$link" ]; then
+		printf 'Warning: %s already exists; it was not changed.\n' "$link" >&2
+	else
+		if [ ! -d /usr/local/bin ]; then install -d -m 0755 /usr/local/bin; fi
+		if ln -s -- "$menu" "$link"; then
+			printf 'Menu command installed. Type slow-menu to open it.\n'
+		else
+			printf 'Warning: could not create %s.\n' "$link" >&2
+		fi
+	fi
 }
 
 family_listener() {
@@ -410,7 +443,7 @@ family_listener() {
 }
 
 install_service() {
-	check_owned_files "$WORK_DIR" "$SCRIPT_FILE" "$ENV_FILE"
+	check_owned_files "$WORK_DIR" "$SCRIPT_FILE" "$ENV_FILE" "$WORK_DIR/manage.sh"
 	check_unit
 	if [ -f "$ENV_FILE" ]; then read_config; else new_config; fi
 	resolve_binary
@@ -427,6 +460,7 @@ install_service() {
 	systemctl enable "$SERVICE"
 	systemctl restart "$SERVICE"
 	verify_listener
+	install_menu_command
 	printf 'SlowDNS is running: %s\nConfiguration: %s\nPublic key: %s/server.pub\n' "$UDP_ADDR" "$ENV_FILE" "$WORK_DIR"
 	printf '%s\n' 'Check your firewall and DNS delegation, then try connecting from HTTP Custom.'
 }

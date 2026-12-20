@@ -250,10 +250,11 @@ purge_everything() {
             ;;
     esac
     [[ ! -e "$WORK_DIR/.git" ]] || {
-        fail 'La carpeta contiene .git; no borraré un repositorio.'
-        return 1
+    fail 'La carpeta contiene .git; no borraré un repositorio.'
+    return 1
     }
-    fragment="$(systemctl show "$SERVICE" --property=FragmentPath --value 2>/dev/null || true)"
+    fragment="$(systemctl show "$SERVICE" --property=FragmentPath 2>/dev/null || true)"
+    fragment="${fragment#FragmentPath=}"
     if [[ -n "$fragment" && "$fragment" != "$SYSTEMD_UNIT" ]]; then
         fail "slowdns.service pertenece a otra instalación ($fragment); no la tocaré."
         return 1

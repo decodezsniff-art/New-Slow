@@ -2,37 +2,42 @@
 
 Menú de administración con colores para una instalación SlowDNS compatible con HTTP Custom. Controla `slowdns.service`, consulta los puertos en escucha, reconfigura el listener UDP, gestiona la regla UFW de ese puerto, muestra los logs y la clave pública. Los colores se desactivan automáticamente cuando la salida no es una terminal.
 
-El repositorio incluye el texto del instalador `install.sh` suministrado con el paquete ePro, sin modificar. No se proporcionó una licencia para ese instalador; el proyecto no afirma ser su autor ni concede derechos adicionales sobre él. El binario compatible **no se incluye**: el archivo recibido está comprimido/obfuscado y no se conoce una licencia de redistribución, por lo que no se publica aquí. Obtén el binario de una fuente confiable y verifica los archivos antes de ejecutarlos.
+El instalador está basado en el texto suministrado con el paquete ePro y adaptado en este repositorio. No se proporcionó una licencia para ese instalador; el proyecto no afirma ser su autor ni concede derechos adicionales sobre él. El binario compatible **no se incluye**: el archivo recibido está comprimido/obfuscado y no se conoce una licencia de redistribución, por lo que no se publica aquí. Obtén el binario de una fuente confiable y verifica los archivos antes de ejecutarlos.
 
-## Requisitos
+## Requisitos y compatibilidad
 
-- VPS Linux con systemd y Bash.
-- Para instalación nueva: un binario SlowDNS compatible junto a `install.sh`.
-- Para administrar una instalación existente: `install.sh`, `slowdns.env` y los archivos de instalación en la misma carpeta que `manage.sh`.
-- Root para controlar el servicio y modificar UFW.
-- Opcional: UFW instalado y activo para gestionar la regla UDP local. El firewall del panel del proveedor se configura por separado.
+- Ubuntu o Linux con **systemd activo**, Bash y los comandos habituales del sistema, incluidos `systemctl`, `ss`, `ip`, `install` y `stat`.
+- Para instalación nueva: binario SlowDNS de confianza, compatible con la arquitectura del VPS, en la misma carpeta que `install.sh`.
+- Para administrar una instalación existente: `install.sh`, `manage.sh`, `slowdns.env` y los archivos de instalación en una carpeta dedicada.
+- Root para instalar/controlar el servicio y modificar UFW. Opcional: UFW instalado y activo para gestionar la regla UDP local. El firewall del panel del proveedor se configura por separado.
+- Para UDP/53 directo se requieren `iptables` y/o `ip6tables`, según las direcciones de escucha.
+
+No se fija una lista rígida de versiones: el instalador comprueba las capacidades y herramientas necesarias y consulta propiedades de systemd sin depender de la opción reciente `--value`. Está diseñado para versiones de Ubuntu que cumplan esos requisitos, incluidas las versiones con soporte estándar vigentes de Canonical a 19 de diciembre de 2026: 22.04 LTS, 24.04 LTS, 26.04 LTS y 26.10. No se afirma haber probado cada versión histórica; sistemas antiguos sin systemd no son compatibles. Consulta el [ciclo de vida oficial de Ubuntu](https://ubuntu.com/about/release-cycle).
 
 ## Instalar y abrir el menú
 
-Copia `manage.sh` a la carpeta dedicada de la instalación. Por ejemplo, para `/opt/slowdns-epro`:
+Clona o descarga el repositorio en una carpeta dedicada del VPS, coloca allí el binario SlowDNS compatible y ejecuta el instalador como root. Por ejemplo:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main/manage.sh \
-  -o /opt/slowdns-epro/manage.sh
-bash -n /opt/slowdns-epro/manage.sh
-chown root:root /opt/slowdns-epro/manage.sh
-chmod 0700 /opt/slowdns-epro/manage.sh
-bash /opt/slowdns-epro/manage.sh
+sudo mkdir -p /opt/slowdns-epro
+cd /opt/slowdns-epro
+sudo curl -fL https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main/install.sh -o install.sh
+sudo curl -fL https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main/manage.sh -o manage.sh
+# Copia aquí el binario SlowDNS compatible y de confianza.
+sudo chown -R root:root /opt/slowdns-epro
+sudo chmod 0755 /opt/slowdns-epro /opt/slowdns-epro/install.sh
+sudo bash /opt/slowdns-epro/install.sh install
 ```
 
-Para poder abrirlo escribiendo solo `slow-menu`, crea este enlace una vez desde root:
+Tras iniciar correctamente el servicio, `install.sh` crea automáticamente `/usr/local/bin/slow-menu` como enlace a `manage.sh`, siempre que este archivo esté junto al instalador. Luego abre el menú con:
 
 ```bash
-ln -s /opt/slowdns-epro/manage.sh /usr/local/bin/slow-menu
-slow-menu
+sudo slow-menu
 ```
 
-Desde una cuenta normal, usa `sudo slow-menu`. El enlace está en `/usr/local/bin`; el script resuelve el enlace y administra la instalación original. Si ya existe `/usr/local/bin/slow-menu`, no lo sobrescribas.
+El instalador **no sobrescribe** un archivo ni un enlace preexistente en `/usr/local/bin/slow-menu` que apunte a otro lugar; informa del conflicto y deja ese destino intacto. Comprueba manualmente cualquier comando que ya exista antes de cambiarlo.
+
+Para añadir el menú a una instalación existente, coloca la versión actual de `manage.sh` junto a `install.sh` y ejecuta `sudo bash /ruta/de/instalacion/install.sh install`. Esto vuelve a iniciar el servicio con la configuración guardada y crea el comando si la ruta está libre. El menú resuelve su propio enlace para encontrar la carpeta original. Desde una cuenta normal, utiliza `sudo slow-menu`.
 
 ## Opciones del menú
 
