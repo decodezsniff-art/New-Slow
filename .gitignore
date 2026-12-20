@@ -1,5 +1,4 @@
 # Executables and downloaded packages
-slowdns
 slowdns-*
 *.tar.gz
 *.tgz
