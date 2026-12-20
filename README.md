@@ -2,17 +2,28 @@
 
 Menú de administración con colores para una instalación SlowDNS compatible con HTTP Custom. Controla `slowdns.service`, consulta los puertos en escucha, reconfigura el listener UDP, gestiona la regla UFW de ese puerto, muestra los logs y la clave pública. Los colores se desactivan automáticamente cuando la salida no es una terminal.
 
-El instalador está basado en el texto suministrado con el paquete ePro y adaptado en este repositorio. No se proporcionó una licencia para ese instalador; el proyecto no afirma ser su autor ni concede derechos adicionales sobre él. El binario compatible **no se incluye**: el archivo recibido está comprimido/obfuscado y no se conoce una licencia de redistribución, por lo que no se publica aquí. Obtén el binario de una fuente confiable y verifica los archivos antes de ejecutarlos.
+El instalador de servicio está basado en el texto suministrado con el paquete ePro y adaptado en este repositorio. No se proporcionó una licencia para ese instalador; el proyecto no afirma ser su autor ni concede derechos adicionales sobre él. El binario ePro comprimido/obfuscado recibido **no se incluye** porque no se conoce una licencia para redistribuirlo. Para una VPS nueva, `install-new-vps.sh` compila localmente `dnstt-server` desde el archivo fuente oficial de dnstt; no descarga ni redistribuye el binario ePro.
 
 ## Requisitos y compatibilidad
 
 - Ubuntu o Linux con **systemd activo**, Bash y los comandos habituales del sistema, incluidos `systemctl`, `ss`, `ip`, `install` y `stat`.
-- Para instalación nueva: binario SlowDNS de confianza, compatible con la arquitectura del VPS, en la misma carpeta que `install.sh`.
+- Para instalación manual nueva: binario SlowDNS compatible en la misma carpeta que `install.sh`; alternativamente, usa `install-new-vps.sh` para compilar dnstt desde su archivo fuente oficial en una VPS Ubuntu x86-64 o ARM64.
 - Para administrar una instalación existente: `install.sh`, `manage.sh`, `slowdns.env` y los archivos de instalación en una carpeta dedicada.
 - Root para instalar/controlar el servicio y modificar UFW. Opcional: UFW instalado y activo para gestionar la regla UDP local. El firewall del panel del proveedor se configura por separado.
 - Para UDP/53 directo se requieren `iptables` y/o `ip6tables`, según las direcciones de escucha.
 
 No se fija una lista rígida de versiones: el instalador comprueba las capacidades y herramientas necesarias y consulta propiedades de systemd sin depender de la opción reciente `--value`. Está diseñado para versiones de Ubuntu que cumplan esos requisitos, incluidas las versiones con soporte estándar vigentes de Canonical a 19 de diciembre de 2026: 22.04 LTS, 24.04 LTS, 26.04 LTS y 26.10. No se afirma haber probado cada versión histórica; sistemas antiguos sin systemd no son compatibles. Consulta el [ciclo de vida oficial de Ubuntu](https://ubuntu.com/about/release-cycle).
+
+## Instalación automática en una VPS nueva
+
+En Ubuntu x86-64 o ARM64, ejecuta como root el instalador de VPS nueva:
+
+```bash
+curl -fL https://raw.githubusercontent.com/decodezsniff-art/New-Slow/main/install-new-vps.sh -o /root/install-new-vps.sh
+bash /root/install-new-vps.sh
+```
+
+El script verifica e instala Go 1.27.5 temporalmente, valida su SHA-256 y también el del archivo fuente oficial `dnstt-20260501.zip`, compila `dnstt-server` en la VPS, descarga `install.sh` y `manage.sh` y abre el asistente interactivo. Instala dependencias de compilación/red y el servicio SlowDNS; conserva los paquetes del sistema, pero borra el directorio temporal de compilación al terminar. Requiere root, systemd y que `/opt/slowdns-epro` no exista o esté vacío. No crea registros DNS ni reglas del firewall del proveedor. La fuente del túnel y el archivo oficial están en el [sitio de dnstt](https://www.bamsoftware.com/software/dnstt/), que indica que el código es de dominio público; [pkg.go.dev](https://pkg.go.dev/www.bamsoftware.com/git/dnstt.git/dnstt-server) lista el módulo con licencia CC0-1.0.
 
 ## Instalar y abrir el menú
 
