@@ -1,0 +1,18 @@
+# Executables and downloaded packages
+slowdns
+slowdns-*
+*.tar.gz
+*.tgz
+
+# Per-install configuration and keys
+slowdns.env
+server.key
+server.pub
+*.key
+
+# Backups, logs and installer temporary directories
+*.bak
+*.backup
+*.log
+.slowdns-install.*
+.slowdns-manager.*
